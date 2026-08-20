@@ -367,9 +367,8 @@ class helper_plugin_tag extends DokuWiki_Plugin {
     *   $tag => int count
     */
     public function tagOccurrences($tags, $namespaces = null, $allTags = false, $isRecursive = null) {
-        // map with trim here in order to remove newlines from tags
         if($allTags) {
-            $tags = array_map('trim', idx_getIndex('subject', '_w'));
+            $tags = $this->getIndexedTags();
         }
         $tags = $this->cleanTagList($tags);
         $tagOccurrences = []; //occurrences
@@ -378,8 +377,7 @@ class helper_plugin_tag extends DokuWiki_Plugin {
             $namespaces = null;
         }
 
-        $indexer = idx_get_indexer();
-        $indexedPagesWithTags = $indexer->lookupKey('subject', $tags, array($this, 'tagCompare'));
+        $indexedPagesWithTags = $this->lookupTaggedPages($tags);
 
         $isRootAllowed = !($namespaces === null) && in_array('.', $namespaces);
         if ($isRecursive === null) {
@@ -444,6 +442,58 @@ class helper_plugin_tag extends DokuWiki_Plugin {
     }
 
     /**
+     * Get all tags that are known to the index
+     *
+     * The index may still contain tags that aren't used by any page anymore.
+     *
+     * @return string[] list of tags
+     */
+    protected function getIndexedTags() {
+        // Kaos and later
+        if (class_exists('dokuwiki\Search\Collection\PageMetaCollection')) {
+            $collection = new dokuwiki\Search\Collection\PageMetaCollection('subject');
+            $tags = iterator_to_array($collection->getTokenIndex(), false);
+        } else {
+            // Compatibility with older releases
+            // trim here in order to remove the newlines from the index file
+            $tags = array_map('trim', idx_getIndex('subject', '_w'));
+        }
+        // deleted tags leave empty lines behind
+        return array_values(array_filter($tags, 'strlen'));
+    }
+
+    /**
+     * Look up the pages that have the given tags in their 'subject' metadata
+     *
+     * @param string[] $tags the tags to look for, already cleaned
+     * @return array tag => list of page ids having that tag
+     */
+    protected function lookupTaggedPages($tags) {
+        // Kaos and later
+        if (class_exists('dokuwiki\Search\MetadataSearch')) {
+            $search = new dokuwiki\Search\MetadataSearch();
+            return $search->lookupKey('subject', $tags);
+        }
+        // Compatibility with older releases
+        return idx_get_indexer()->lookupKey('subject', $tags, [$this, 'tagCompare']);
+    }
+
+    /**
+     * Get all pages known to the index
+     *
+     * @return string[] list of page ids
+     */
+    protected function getIndexedPages() {
+        // Kaos and later
+        if (class_exists('dokuwiki\Search\MetadataSearch')) {
+            $search = new dokuwiki\Search\MetadataSearch();
+            return $search->getPages();
+        }
+        // Compatibility with older releases
+        return idx_get_indexer()->getPages();
+    }
+
+    /**
      * Returns pages from index matching the tag query
      *
      * @param array $queryTags the tags to filter e.g. ['tag'(OR), '+tag'(AND), '-tag'(NOT)]
@@ -461,11 +511,10 @@ class helper_plugin_tag extends DokuWiki_Plugin {
             }
         }
 
-        $indexer = idx_get_indexer();
-        $pages = $indexer->lookupKey('subject', $cleanTags, [$this, 'tagCompare']);
+        $pages = $this->lookupTaggedPages($cleanTags);
         // use all pages as basis if the first tag isn't an "or"-tag or if there are no tags given
         if (empty($queryTags) || $cleanTags[0] != $queryTags[0]) {
-            $result = $indexer->getPages();
+            $result = $this->getIndexedPages();
         }
 
         foreach ($queryTags as $i => $queryTag) {
