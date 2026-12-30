@@ -1,38 +1,51 @@
 <?php
+
+use dokuwiki\Extension\SyntaxPlugin;
+use dokuwiki\Parsing\Handler;
+
 /**
  * Tag Plugin, topic component: displays links to all wiki pages with a certain tag
  *
  * @license  GPL 2 (http://www.gnu.org/licenses/gpl.html)
  * @author   Esther Brunner <wikidesign@gmail.com>
  */
-
 /**
  * Topic syntax, displays links to all wiki pages with a certain tag
  */
-class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
-
+class syntax_plugin_tag_topic extends SyntaxPlugin
+{
     /**
      * @return string Syntax type
      */
-    function getType() { return 'substition'; }
+    public function getType()
+    {
+        return 'substition';
+    }
 
     /**
      * @return string Paragraph type
      */
-    function getPType() { return 'block'; }
+    public function getPType()
+    {
+        return 'block';
+    }
 
     /**
      * @return int Sort order
      */
-    function getSort() { return 295; }
+    public function getSort()
+    {
+        return 295;
+    }
 
     /**
      * @param string $mode Parser mode
      */
-    function connectTo($mode) {
+    public function connectTo($mode)
+    {
         //syntax without options catches wrong used syntax too
-        $this->Lexer->addSpecialPattern('\{\{topic>}\}',$mode,'plugin_tag_topic');
-        $this->Lexer->addSpecialPattern('\{\{topic>.+?\}\}',$mode,'plugin_tag_topic');
+        $this->Lexer->addSpecialPattern('\{\{topic>}\}', $mode, 'plugin_tag_topic');
+        $this->Lexer->addSpecialPattern('\{\{topic>.+?\}\}', $mode, 'plugin_tag_topic');
     }
 
     /**
@@ -41,15 +54,16 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
      * @param string $match The match of the syntax
      * @param int    $state The state of the handler
      * @param int    $pos The position in the document
-     * @param Doku_Handler    $handler The handler
+     * @param Handler $handler The handler
      * @return array Data for the renderer
      */
-    function handle($match, $state, $pos, Doku_Handler $handler) {
+    public function handle($match, $state, $pos, Handler $handler)
+    {
         global $ID;
         $match = substr($match, 8, -2); // strip {{topic> from start and }} from end
-        list($match, $flags) = array_pad(explode('&', $match, 2), 2, '');
+        [$match, $flags] = array_pad(explode('&', $match, 2), 2, '');
         $flags = explode('&', $flags);
-        list($ns, $tag) = array_pad(explode('?', $match), 2, '');
+        [$ns, $tag] = array_pad(explode('?', $match), 2, '');
 
         if (!$tag) {
             $tag = $ns;
@@ -75,7 +89,8 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
      * @param array          $data      The data from the handler function
      * @return bool If rendering was successful.
      */
-    function render($format, Doku_Renderer $renderer, $data) {
+    public function render($format, Doku_Renderer $renderer, $data)
+    {
         if ($format != 'xhtml') return false;
 
         /* @var Doku_Renderer_xhtml $renderer */
@@ -83,20 +98,20 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
         // viewer cannot poison the cached page for authorized users.
         $renderer->nocache();
 
-        list($ns, $tag, $flags) = $data;
+        [$ns, $tag, $flags] = $data;
 
         /* extract sort flags into array */
         $sortflags = [];
-        foreach($flags as $flag) {
+        foreach ($flags as $flag) {
             $separator_pos = strpos($flag, '=');
             if ($separator_pos === false) {
                 continue; // no "=" found, skip to next flag
             }
 
-            $conf_name = trim(strtolower(substr($flag, 0 , $separator_pos)));
-            $conf_val = trim(strtolower(substr($flag, $separator_pos+1)));
+            $conf_name = trim(strtolower(substr($flag, 0, $separator_pos)));
+            $conf_val = trim(strtolower(substr($flag, $separator_pos + 1)));
 
-            if(in_array($conf_name, ['sortkey', 'sortorder'])) {
+            if (in_array($conf_name, ['sortkey', 'sortorder'], true)) {
                 $sortflags[$conf_name] = $conf_val;
             }
         }
@@ -124,8 +139,8 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
 
         $configflags = explode(',', str_replace(" ", "", $this->getConf('pagelist_flags')));
         $flags = array_merge($configflags, $flags);
-        foreach($flags as $key => $flag) {
-            if($flag == "") {
+        foreach ($flags as $key => $flag) {
+            if ($flag == "") {
                 unset($flags[$key]);
             }
         }
@@ -134,13 +149,11 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
         $pagelist->startList();
 
         // Sort pages by pagename if required by flags
-        if($pagelist->sort || $pagelist->rsort) {
-            $fnc = function($a, $b) {
-                return strcmp(noNS($a["id"]), noNS($b["id"]));
-            };
+        if ($pagelist->sort || $pagelist->rsort) {
+            $fnc = (fn($a, $b) => strcmp(noNS($a["id"]), noNS($b["id"])));
             usort($pages, $fnc);
             // rsort is true - revserse sort the pages
-            if($pagelist->rsort) {
+            if ($pagelist->rsort) {
                 krsort($pages);
             }
         }

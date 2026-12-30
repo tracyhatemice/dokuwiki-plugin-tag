@@ -1,4 +1,8 @@
 <?php
+
+use dokuwiki\Extension\SyntaxPlugin;
+use dokuwiki\Parsing\Handler;
+
 /**
  * Tag Plugin: Display a link to the listing of all pages with a certain tag.
  *
@@ -7,35 +11,38 @@
  * @license  GPL 2 (http://www.gnu.org/licenses/gpl.html)
  * @author   Matthias Schulte <dokuwiki@lupo49.de>
  */
-
 /** Tagpage syntax, allows to link to a given tag */
-class syntax_plugin_tag_tagpage extends DokuWiki_Syntax_Plugin {
-
+class syntax_plugin_tag_tagpage extends SyntaxPlugin
+{
     /**
      * @return string Syntax type
      */
-    function getType() {
+    public function getType()
+    {
         return 'substition';
     }
 
     /**
      * @return int Sort order
      */
-    function getSort() {
+    public function getSort()
+    {
         return 305;
     }
 
     /**
      * @return string Paragraph type
      */
-    function getPType() {
+    public function getPType()
+    {
         return 'normal';
     }
 
     /**
      * @param string $mode Parser mode
      */
-    function connectTo($mode) {
+    public function connectTo($mode)
+    {
         $this->Lexer->addSpecialPattern('\{\{tagpage>.*?\}\}', $mode, 'plugin_tag_tagpage');
     }
 
@@ -45,10 +52,11 @@ class syntax_plugin_tag_tagpage extends DokuWiki_Syntax_Plugin {
      * @param string          $match The match of the syntax
      * @param int             $state The state of the handler
      * @param int             $pos The position in the document
-     * @param Doku_Handler    $handler The handler
+     * @param Handler $handler The handler
      * @return array Data for the renderer
      */
-    function handle($match, $state, $pos, Doku_Handler $handler) {
+    public function handle($match, $state, $pos, Handler $handler)
+    {
         $params = [];
         $match = trim(substr($match, 10, -2)); // get given tag
         $match = array_pad(explode('|', $match, 2), 2, ''); // split to tags, link name and options
@@ -68,12 +76,13 @@ class syntax_plugin_tag_tagpage extends DokuWiki_Syntax_Plugin {
      * @param array          $data      The data from the handler function
      * @return bool If rendering was successful.
      */
-    function render($format, Doku_Renderer $renderer, $data) {
-        if($data['tag'] === '') return false;
+    public function render($format, Doku_Renderer $renderer, $data)
+    {
+        if ($data['tag'] === '') return false;
 
-        if($format == "xhtml") {
+        if ($format == "xhtml") {
             /** @var helper_plugin_tag $helper */
-            if(!$helper = $this->loadHelper('tag')) {
+            if (!$helper = $this->loadHelper('tag')) {
                 return false;
             }
 

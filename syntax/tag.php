@@ -1,4 +1,9 @@
 <?php
+
+use dokuwiki\Extension\SyntaxPlugin;
+use dokuwiki\Parsing\Handler;
+use dokuwiki\File\PageResolver;
+
 /**
  * Tag Plugin: displays list of keywords with links to categories this page
  * belongs to. The links are marked as tags for Technorati and other services
@@ -9,29 +14,38 @@
  * @license  GPL 2 (http://www.gnu.org/licenses/gpl.html)
  * @author   Esther Brunner <wikidesign@gmail.com>
  */
-
 /**
  * Tag syntax plugin, allows to specify tags in a page
  */
-class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
-
+class syntax_plugin_tag_tag extends SyntaxPlugin
+{
     /**
      * @return string Syntax type
      */
-    function getType() { return 'substition'; }
+    public function getType()
+    {
+        return 'substition';
+    }
     /**
      * @return int Sort order
      */
-    function getSort() { return 305; }
+    public function getSort()
+    {
+        return 305;
+    }
     /**
      * @return string Paragraph type
      */
-    function getPType() { return 'block';}
+    public function getPType()
+    {
+        return 'block';
+    }
 
     /**
      * @param string $mode Parser mode
      */
-    function connectTo($mode) {
+    public function connectTo($mode)
+    {
         $this->Lexer->addSpecialPattern('\{\{tag>.*?\}\}', $mode, 'plugin_tag_tag');
     }
 
@@ -41,10 +55,11 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
      * @param string $match The match of the syntax
      * @param int    $state The state of the handler
      * @param int    $pos The position in the document
-     * @param Doku_Handler    $handler The handler
+     * @param Handler $handler The handler
      * @return array|false Data for the renderer
      */
-    function handle($match, $state, $pos, Doku_Handler $handler) {
+    public function handle($match, $state, $pos, Handler $handler)
+    {
         $tags = trim(substr($match, 6, -2));     // strip markup & whitespace
         $tags = trim($tags, "\xe2\x80\x8b"); // strip word/wordpad breaklines
         $tags = preg_replace(['/[[:blank:]]+/', '/\s+/'], " ", $tags);    // replace linebreaks and multiple spaces with one space character
@@ -70,7 +85,8 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
      * @param array          $data      The data from the handler function
      * @return bool If rendering was successful.
      */
-    function render($format, Doku_Renderer $renderer, $data) {
+    public function render($format, Doku_Renderer $renderer, $data)
+    {
         if ($data === false) return false;
         /** @var helper_plugin_tag $helper */
         if (!$helper = $this->loadHelper('tag')) return false;
@@ -84,11 +100,11 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
             if (!$tags) {
                 return true;
             }
-            $renderer->doc .= '<div class="'.$this->getConf('tags_list_css').'">'
-                . '<span>'.DOKU_LF
-                . DOKU_TAB.$tags.DOKU_LF
+            $renderer->doc .= '<div class="' . $this->getConf('tags_list_css') . '">'
+                . '<span>' . DOKU_LF
+                . DOKU_TAB . $tags . DOKU_LF
                 . '</span>'
-                . '</div>'.DOKU_LF;
+                . '</div>' . DOKU_LF;
             return true;
 
         // for metadata renderer
@@ -105,12 +121,12 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
             }
 
             // each registered tags in metadata and index should be valid IDs
-            $data = array_map('cleanID', $data);
+            $data = array_map(cleanID(...), $data);
             // merge with previous tags and make the values unique
             $renderer->meta['subject'] = array_unique(array_merge($renderer->meta['subject'], $data));
 
             if ($renderer->capture) {
-                $renderer->doc .= DOKU_LF.implode(' ', $data).DOKU_LF;
+                $renderer->doc .= DOKU_LF . implode(' ', $data) . DOKU_LF;
             }
 
             // add references if tag page exists
@@ -118,7 +134,7 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
                 // resolve shortcuts
                 // Igor and later
                 if (class_exists('dokuwiki\File\PageResolver')) {
-                    $resolver = new dokuwiki\File\PageResolver($helper->getNamespace() . ':something');
+                    $resolver = new PageResolver($helper->getNamespace() . ':something');
                     $tag = $resolver->resolveId($tag);
                 } else {
                     // Compatibility with older releases
