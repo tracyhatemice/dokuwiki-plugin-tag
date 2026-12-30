@@ -94,7 +94,7 @@ class syntax_plugin_tag_count extends DokuWiki_Syntax_Plugin {
             if(!($helper = $this->loadHelper('tag'))) return false;
 
             // get tags and their occurrences
-            if($tags[0] == '+') {
+            if (!empty($tags) && ($tags[0] ?? '') == '+') {
                 // no tags given, list all tags for allowed namespaces
                 $occurrences = $helper->tagOccurrences($tags, $allowedNamespaces, true);
             } else {

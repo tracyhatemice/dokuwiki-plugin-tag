@@ -77,6 +77,9 @@ class syntax_plugin_tag_tag extends DokuWiki_Syntax_Plugin {
 
         // XHTML output
         if ($format == 'xhtml') {
+            if ($helper->hasRestrictedTagPages($data)) {
+                $renderer->nocache();
+            }
             $tags = $helper->tagLinks($data);
             if (!$tags) {
                 return true;

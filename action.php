@@ -9,6 +9,9 @@
  */
 class action_plugin_tag extends DokuWiki_Action_Plugin {
 
+    /** Hard cap on pages returned by unauthenticated ?do=showtag requests */
+    public const MAX_SHOWTAG_RESULTS = 500;
+
     /**
      * register the eventhandlers
      *
@@ -73,25 +76,34 @@ class action_plugin_tag extends DokuWiki_Action_Plugin {
         if($event->data != 'showtag') return;
         $event->preventDefault();
 
-        $tagns = $this->getConf('namespace');
+        $tagns = trim((string)$this->getConf('namespace'), ':');
         $flags = explode(',', str_replace(" ", "", $this->getConf('pagelist_flags')));
 
-        $tag   = trim(str_replace($tagns.':', '', $INPUT->str('tag')));
-        $ns    = trim($INPUT->str('ns'));
+        $rawTag = $INPUT->str('tag');
+        if ($tagns !== '') {
+            $tag = trim((string)preg_replace('/(^|[ +-])' . preg_quote($tagns . ':', '/') . '/', '$1', $rawTag));
+        } else {
+            $tag = trim($rawTag);
+        }
+        $rawNs  = trim($INPUT->str('ns'));
+        $ns     = $rawNs === '.' ? '.' : cleanID($rawNs);
 
+        /* @var helper_plugin_pagelist $pagelist */
+        $pagelist = null;
+        $pages = [];
         /* @var helper_plugin_tag $helper */
-        if ($helper = $this->loadHelper('tag')) {
-            $pages = $helper->getTopic($ns, '', $tag);
+        if ($tag !== '' && ($helper = $this->loadHelper('tag'))) {
+            // Require the first parsed token to be positive/non-negated so
+            // ?do=showtag cannot trigger a full-wiki getIndexedPages() scan.
+            $parsed = $helper->parseTagList($tag, true);
+            if ($parsed !== [] && $parsed[0][0] !== '-') {
+                if ($pagelist = $this->loadHelper('pagelist')) {
+                    $pages = $helper->getTopic($ns, self::MAX_SHOWTAG_RESULTS, $tag);
+                }
+            }
         }
 
-        if(!empty($pages)) {
-
-            // let Pagelist Plugin do the work for us
-            if (!$pagelist = $this->loadHelper('pagelist')) {
-                return;
-            }
-
-            /* @var helper_plugin_pagelist $pagelist */
+        if (!empty($pages) && $pagelist) {
             $pagelist->setFlags($flags);
             $pagelist->startList();
             foreach ($pages as $page) {
@@ -134,10 +146,13 @@ class action_plugin_tag extends DokuWiki_Action_Plugin {
         }
 
         // Replace underscores with blanks
-        foreach($event->data['meta'] as &$meta) {
-            if(isset($meta['name']) && $meta['name'] == 'keywords') {
-                $meta['content'] = str_replace('_', ' ', $meta['content']);
+        if (isset($event->data['meta']) && is_array($event->data['meta'])) {
+            foreach ($event->data['meta'] as &$meta) {
+                if (isset($meta['name'], $meta['content']) && $meta['name'] == 'keywords') {
+                    $meta['content'] = str_replace('_', ' ', (string)$meta['content']);
+                }
             }
+            unset($meta);
         }
     }
 }

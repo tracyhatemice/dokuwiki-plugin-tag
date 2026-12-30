@@ -76,6 +76,13 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
      * @return bool If rendering was successful.
      */
     function render($format, Doku_Renderer $renderer, $data) {
+        if ($format != 'xhtml') return false;
+
+        /* @var Doku_Renderer_xhtml $renderer */
+        // Prevent caching unconditionally so an empty result for an unprivileged
+        // viewer cannot poison the cached page for authorized users.
+        $renderer->nocache();
+
         list($ns, $tag, $flags) = $data;
 
         /* extract sort flags into array */
@@ -95,56 +102,53 @@ class syntax_plugin_tag_topic extends DokuWiki_Syntax_Plugin {
         }
 
         /* @var helper_plugin_tag $helper */
+        $pages = [];
         if ($helper = $this->loadHelper('tag')) {
-            $helper->overrideSortFlags($sortflags);
-            $pages = $helper->getTopic($ns, '', $tag);
+            try {
+                $helper->overrideSortFlags($sortflags);
+                $pages = $helper->getTopic($ns, '', $tag);
+            } finally {
+                $helper->resetSortFlags();
+            }
         }
 
-        if (!isset($pages) || !$pages) return true; // nothing to display
+        if (!$pages) return true; // nothing to display
 
-        if ($format == 'xhtml') {
-            /* @var Doku_Renderer_xhtml $renderer */
-
-            // prevent caching to ensure content is always fresh
-            $renderer->nocache();
-
-            /* @var helper_plugin_pagelist $pagelist */
-            // let Pagelist Plugin do the work for us
-            if (!$pagelist = $this->loadHelper('pagelist')) {
-                return false;
-            }
-            $pagelist->sort = false;
-            $pagelist->rsort = false;
-
-            $configflags = explode(',', str_replace(" ", "", $this->getConf('pagelist_flags')));
-           	$flags = array_merge($configflags, $flags);
-           	foreach($flags as $key => $flag) {
-           		if($flag == "") {
-                    unset($flags[$key]);
-                }
-           	}
-
-            $pagelist->setFlags($flags);
-            $pagelist->startList();
-
-            // Sort pages by pagename if required by flags
-            if($pagelist->sort || $pagelist->rsort) {
-            	$fnc = function($a, $b) {
-                    return strcmp(noNS($a["id"]), noNS($b["id"]));
-                };
-            	usort($pages, $fnc);
-            	// rsort is true - revserse sort the pages
-            	if($pagelist->rsort) {
-                    krsort($pages);
-                }
-            }
-
-            foreach ($pages as $page) {
-                $pagelist->addPage($page);
-            }
-            $renderer->doc .= $pagelist->finishList();
-            return true;
+        /* @var helper_plugin_pagelist $pagelist */
+        // let Pagelist Plugin do the work for us
+        if (!$pagelist = $this->loadHelper('pagelist')) {
+            return false;
         }
-        return false;
+        $pagelist->sort = false;
+        $pagelist->rsort = false;
+
+        $configflags = explode(',', str_replace(" ", "", $this->getConf('pagelist_flags')));
+        $flags = array_merge($configflags, $flags);
+        foreach($flags as $key => $flag) {
+            if($flag == "") {
+                unset($flags[$key]);
+            }
+        }
+
+        $pagelist->setFlags($flags);
+        $pagelist->startList();
+
+        // Sort pages by pagename if required by flags
+        if($pagelist->sort || $pagelist->rsort) {
+            $fnc = function($a, $b) {
+                return strcmp(noNS($a["id"]), noNS($b["id"]));
+            };
+            usort($pages, $fnc);
+            // rsort is true - revserse sort the pages
+            if($pagelist->rsort) {
+                krsort($pages);
+            }
+        }
+
+        foreach ($pages as $page) {
+            $pagelist->addPage($page);
+        }
+        $renderer->doc .= $pagelist->finishList();
+        return true;
     }
 }

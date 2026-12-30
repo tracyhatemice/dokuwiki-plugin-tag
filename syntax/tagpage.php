@@ -72,15 +72,14 @@ class syntax_plugin_tag_tagpage extends DokuWiki_Syntax_Plugin {
         if($data['tag'] === '') return false;
 
         if($format == "xhtml") {
-            if($data['dynamic']) {
-                // deactivate (renderer) cache as long as there is no proper cache handling
-                // implemented for the count syntax
-                $renderer->nocache();
-            }
-
             /** @var helper_plugin_tag $helper */
             if(!$helper = $this->loadHelper('tag')) {
                 return false;
+            }
+
+            if ($data['dynamic'] || $helper->hasRestrictedTagPages([$data['tag']])) {
+                // deactivate (renderer) cache for dynamic links or restricted tag pages
+                $renderer->nocache();
             }
 
             $renderer->doc .= $helper->tagLink($data['tag'], $data['title'], $data['dynamic']);

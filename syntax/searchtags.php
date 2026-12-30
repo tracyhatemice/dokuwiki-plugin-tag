@@ -93,7 +93,7 @@ class syntax_plugin_tag_searchtags extends DokuWiki_Syntax_Plugin {
             if ($tags != null) {
                 /* @var helper_plugin_tag $helper */
                 if ($helper = $this->loadHelper('tag')) {
-                    $pages = $helper->getTopic($this->getNS(), '', $tags);
+                    $pages = $helper->getTopic($this->getNS(), helper_plugin_tag::MAX_SEARCH_RESULTS, $tags);
                 }
 
                 // Display a message when no pages were found
@@ -159,6 +159,7 @@ class syntax_plugin_tag_searchtags extends DokuWiki_Syntax_Plugin {
         $form->addElement(form_makeCloseTag('p'));
 
         // load the tag list - only tags that actually have pages assigned that the current user can access are listed
+        $tags = [];
         /* @var helper_plugin_tag $my */
         if ($my = $this->loadHelper('tag')) {
             $tags = $my->tagOccurrences(array(), NULL, true);
@@ -167,7 +168,7 @@ class syntax_plugin_tag_searchtags extends DokuWiki_Syntax_Plugin {
         ksort($tags);
 
         // display error message when no tags were found
-        if (!isset($tags) || $tags == NULL) {
+        if (empty($tags)) {
             $form->addElement(form_makeOpenTag('p'));
             $form->addElement($this->getLang('no_tags'));
             $form->addElement(form_makeCloseTag('p'));
@@ -250,7 +251,9 @@ class syntax_plugin_tag_searchtags extends DokuWiki_Syntax_Plugin {
             $positive_tags = '';
             $negative_tags = '';
             foreach ($tags as $tag) {
-                $tag = (string)$tag;
+                if (!is_string($tag)) continue;
+                $tag = trim($tag);
+                if ($tag === '') continue;
                 if ($tag[0] == '-') {
                     $negative_tags .= $tag.' ';
                 } else {
@@ -260,6 +263,9 @@ class syntax_plugin_tag_searchtags extends DokuWiki_Syntax_Plugin {
                         $positive_tags .= $plus.$tag.' ';
                     }
                 }
+            }
+            if ($positive_tags === '') {
+                return null;
             }
             return $positive_tags.$negative_tags;
         } else {

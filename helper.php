@@ -12,6 +12,9 @@ use dokuwiki\Utf8\PhpString;
  */
 class helper_plugin_tag extends DokuWiki_Plugin {
 
+    /** Hard cap on pages returned by interactive/public tag searches */
+    public const MAX_SEARCH_RESULTS = 500;
+
     /**
      * @deprecated 2022-10-02 Use the helper_plugin_tag::getNamespace() function instead!
      * @var string namespace tag links point to
@@ -128,6 +131,16 @@ class helper_plugin_tag extends DokuWiki_Plugin {
     }
 
     /**
+     * Restore sort key and sort order back to the plugin configuration defaults
+     *
+     * @return void
+     */
+    public function resetSortFlags() {
+        $this->sort = $this->getConf('sortkey');
+        $this->sortorder = $this->getConf('sortorder');
+    }
+
+    /**
      * Returns the column header for the Pagelist Plugin
      */
     public function th() {
@@ -160,15 +173,56 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @return string HTML link tags
      */
     public function tagLinks($tags) {
-        if (empty($tags) || ($tags[0] == '')) {
+        if (!is_array($tags) || $tags === []) {
             return '';
         }
 
         $links = array();
         foreach ($tags as $tag) {
+            $tag = (string)$tag;
+            if ($tag === '') continue;
             $links[] = $this->tagLink($tag);
         }
         return implode(','.DOKU_LF.DOKU_TAB, $links);
+    }
+
+    /**
+     * Resolve a tag name into its target page ID in the configured tag namespace
+     *
+     * @param string $tag
+     * @return string
+     */
+    protected function resolveTagPageId(string $tag): string
+    {
+        if (class_exists('dokuwiki\File\PageResolver')) {
+            $resolver = new dokuwiki\File\PageResolver($this->namespace . ':something');
+            return $resolver->resolveId($tag);
+        }
+        $exists = false;
+        resolve_pageid($this->namespace, $tag, $exists);
+        return (string)$tag;
+    }
+
+    /**
+     * Return true if any tag in $tags resolves to an existing page that is hidden
+     * or not readable by @ALL, so callers can disable shared XHTML page caching
+     * without penalizing normal public tag pages.
+     *
+     * @param array $tags
+     * @return bool
+     */
+    public function hasRestrictedTagPages(array $tags): bool
+    {
+        foreach ($tags as $tag) {
+            $tag = (string)$tag;
+            if ($tag === '') continue;
+            $pageId = $this->resolveTagPageId($tag);
+            if (!page_exists($pageId)) continue;
+            if (isHiddenPage($pageId) || auth_aclcheck($pageId, '', ['ALL']) < AUTH_READ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -183,16 +237,10 @@ class helper_plugin_tag extends DokuWiki_Plugin {
         global $conf;
         $svtag = $tag;
         $tagTitle = str_replace('_', ' ', noNS($tag));
-        // Igor and later
-        if (class_exists('dokuwiki\File\PageResolver')) {
-            $resolver = new dokuwiki\File\PageResolver($this->namespace . ':something');
-            $tag = $resolver->resolveId($tag);
-            $exists = page_exists($tag);
-        } else {
-            // Compatibility with older releases
-            resolve_pageid($this->namespace, $tag, $exists);
-        }
-        if ($exists) {
+        $tag = $this->resolveTagPageId((string)$tag);
+        $exists = page_exists($tag);
+        $readable = $exists && !isHiddenPage($tag) && auth_quickaclcheck($tag) >= AUTH_READ;
+        if ($readable) {
             $class = 'wikilink1';
             $url   = wl($tag);
             if ($conf['useheading']) {
@@ -245,8 +293,14 @@ class helper_plugin_tag extends DokuWiki_Plugin {
         if (!$tagquery) {
             $tagquery = $INPUT->str('tag');
         }
-        $queryTags = $this->parseTagList($tagquery, true);
+        $rawQuery = trim((string)$tagquery);
+        $queryTags = $this->parseTagList($rawQuery, true);
         $result = [];
+
+        // If a non-empty query cleaned down to nothing (e.g. '!!! + -'), return no matches
+        if ($rawQuery !== '' && $queryTags === []) {
+            return $result;
+        }
 
         // find the pages using subject_w.idx
         $pages = $this->getIndexedPagesMatchingTagQuery($queryTags);
@@ -272,7 +326,7 @@ class helper_plugin_tag extends DokuWiki_Plugin {
             if ($isDraft && $perm < AUTH_CREATE) continue;
 
             $title = $meta['title'] ?? '';
-            $date  = ($this->sort == 'mdate' ? $meta['date']['modified'] : $meta['date']['created'] );
+            $date  = ($this->sort == 'mdate' ? ($meta['date']['modified'] ?? 0) : ($meta['date']['created'] ?? 0));
             $taglinks = $this->tagLinks($pageTags);
 
             // determine the sort key
@@ -308,9 +362,9 @@ class helper_plugin_tag extends DokuWiki_Plugin {
                     'id'     => $page,
                     'title'  => $title,
                     'date'   => $date,
-                    'user'   => $meta['creator'],
-                    'desc'   => $meta['description']['abstract'],
-                    'cat'    => $pageTags[0],
+                    'user'   => $meta['creator'] ?? '',
+                    'desc'   => $meta['description']['abstract'] ?? '',
+                    'cat'    => $pageTags[0] ?? '',
                     'tags'   => $taglinks,
                     'perm'   => $perm,
                     'exists' => true,
@@ -344,7 +398,11 @@ class helper_plugin_tag extends DokuWiki_Plugin {
             // wrong data type
             return $pages;
         }
-        $queryTags = $this->parseTagList($tagquery, true);
+        $rawQuery = trim((string)$tagquery);
+        $queryTags = $this->parseTagList($rawQuery, true);
+        if ($rawQuery !== '' && $queryTags === []) {
+            return [];
+        }
         $allMatchedPages = $this->getIndexedPagesMatchingTagQuery($queryTags);
 
         foreach ($pages as $key => $page) {
@@ -373,7 +431,7 @@ class helper_plugin_tag extends DokuWiki_Plugin {
         $tags = $this->cleanTagList($tags);
         $tagOccurrences = []; //occurrences
         // $namespaces not specified
-        if(!$namespaces || $namespaces[0] == '' || !is_array($namespaces)) {
+        if (!is_array($namespaces) || $namespaces === [] || (string)reset($namespaces) === '') {
             $namespaces = null;
         }
 
@@ -436,9 +494,9 @@ class helper_plugin_tag extends DokuWiki_Plugin {
     protected function getTagsFromPageMetadata($id){
         $tags = p_get_metadata($id, 'subject');
         if (!is_array($tags)) {
-            $tags = explode(' ', $tags);
+            $tags = explode(' ', (string)$tags);
         }
-        return array_unique($tags);
+        return array_values(array_filter(array_unique(array_map('strval', $tags)), 'strlen'));
     }
 
     /**
@@ -469,10 +527,45 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @return array tag => list of page ids having that tag
      */
     protected function lookupTaggedPages($tags) {
-        // Kaos and later
-        if (class_exists('dokuwiki\Search\MetadataSearch')) {
-            $search = new dokuwiki\Search\MetadataSearch();
-            return $search->lookupKey('subject', $tags);
+        $tags = array_values(array_filter(array_unique(array_map('strval', (array)$tags)), 'strlen'));
+        if ($tags === []) {
+            return [];
+        }
+        // Kaos and later: O(T) exact token lookup via PageMetaCollection
+        // (avoids MetadataSearch::lookupKey()'s O(T^2) wildcard scan)
+        if (class_exists('dokuwiki\Search\Collection\PageMetaCollection')) {
+            $collection = new dokuwiki\Search\Collection\PageMetaCollection('subject');
+            $result = array_fill_keys($tags, []);
+            $tokenIndex = $collection->getTokenIndex();
+            if (!$tokenIndex->exists()) {
+                return $result;
+            }
+            $tokenIds = $tokenIndex->getRowIDs($tags);
+            if ($tokenIds === []) {
+                return $result;
+            }
+            $freqs = $collection->resolveTokenFrequencies(0, array_values($tokenIds));
+            $allEntityIds = [];
+            foreach ($freqs as $entityFreqs) {
+                foreach (array_keys($entityFreqs) as $entityId) {
+                    $allEntityIds[$entityId] = true;
+                }
+            }
+            if ($allEntityIds === []) {
+                return $result;
+            }
+            $entityMap = $collection->getEntityIndex()->retrieveRows(array_keys($allEntityIds));
+            foreach ($tokenIds as $tag => $tokenId) {
+                if (!isset($freqs[$tokenId])) continue;
+                $pages = [];
+                foreach (array_keys($freqs[$tokenId]) as $entityId) {
+                    if (isset($entityMap[$entityId]) && $entityMap[$entityId] !== '') {
+                        $pages[] = $entityMap[$entityId];
+                    }
+                }
+                $result[$tag] = $pages;
+            }
+            return $result;
         }
         // Compatibility with older releases
         return idx_get_indexer()->lookupKey('subject', $tags, [$this, 'tagCompare']);
@@ -502,33 +595,50 @@ class helper_plugin_tag extends DokuWiki_Plugin {
     public function getIndexedPagesMatchingTagQuery($queryTags) {
         $result = []; // array of page ids
 
+        $filteredQuery = [];
         $cleanTags = [];
-        foreach ($queryTags as $i => $tag) {
-            if ($tag[0] == '+' || $tag[0] == '-') {
-                $cleanTags[$i] = substr($tag, 1);
+        foreach ((array)$queryTags as $tag) {
+            $tag = (string)$tag;
+            if ($tag === '') continue;
+            if ($tag[0] === '+' || $tag[0] === '-') {
+                $clean = substr($tag, 1);
+                if ($clean === '') continue;
+                $filteredQuery[] = $tag;
+                $cleanTags[] = $clean;
             } else {
-                $cleanTags[$i] = $tag;
+                $filteredQuery[] = $tag;
+                $cleanTags[] = $tag;
             }
+        }
+
+        if ($filteredQuery === []) {
+            // Preserve legacy behavior only when caller explicitly passed empty queryTags (e.g. topic_and_tagrefine);
+            // when the caller passed non-empty junk like ['+', '-', ''], return no matches.
+            return empty($queryTags) ? $this->getIndexedPages() : [];
         }
 
         $pages = $this->lookupTaggedPages($cleanTags);
-        // use all pages as basis if the first tag isn't an "or"-tag or if there are no tags given
-        if (empty($queryTags) || $cleanTags[0] != $queryTags[0]) {
+
+        // Only a leading negation needs all indexed pages as the starting universe.
+        // A leading +tag starts directly from that tag's pages without scanning the whole wiki.
+        if ($filteredQuery[0][0] === '-') {
             $result = $this->getIndexedPages();
+        } elseif ($filteredQuery[0][0] === '+') {
+            $firstTag = $cleanTags[0];
+            $result = (isset($pages[$firstTag]) && is_array($pages[$firstTag])) ? $pages[$firstTag] : [];
         }
 
-        foreach ($queryTags as $i => $queryTag) {
+        foreach ($filteredQuery as $i => $queryTag) {
+            if ($i === 0 && $queryTag[0] === '+') continue;
             $tag = $cleanTags[$i];
-            if (!is_array($pages[$tag])) {
-                $pages[$tag] = [];
-            }
+            $tagPages = (isset($pages[$tag]) && is_array($pages[$tag])) ? $pages[$tag] : [];
 
-            if ($queryTag[0] == '+') {       // AND: add only if in both arrays
-                $result = array_intersect($result, $pages[$tag]);
-            } elseif ($queryTag[0] == '-') { // NOT: remove array from docs
-                $result = array_diff($result, $pages[$tag]);
+            if ($queryTag[0] === '+') {       // AND: add only if in both arrays
+                $result = array_values(array_intersect($result, $tagPages));
+            } elseif ($queryTag[0] === '-') { // NOT: remove array from docs
+                $result = array_values(array_diff($result, $tagPages));
             } else {                         // OR: add array to docs
-                $result = array_unique(array_merge($result, $pages[$tag]));
+                $result = array_values(array_unique(array_merge($result, $tagPages)));
             }
         }
 
@@ -570,7 +680,11 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @return string[]
      */
     public function cleanTagList($tags) {
-        return array_unique(array_map([$this, 'cleanTag'], $tags));
+        $cleaned = array_map([$this, 'cleanTag'], (array)$tags);
+        $cleaned = array_filter($cleaned, static function ($tag) {
+            return $tag !== '' && $tag !== '+' && $tag !== '-';
+        });
+        return array_values(array_unique($cleaned));
     }
 
     /**
@@ -580,13 +694,15 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @return string
      */
     protected function cleanTag($tag) {
-        $prefix = substr($tag, 0, 1);
+        $tag = (string)$tag;
+        if ($tag === '') return '';
+        $prefix = $tag[0];
         $tag = $this->replacePlaceholders($tag);
         if ($prefix === '-' || $prefix === '+') {
-            return $prefix.cleanID($tag);
-        } else {
-            return cleanID($tag);
+            $clean = cleanID(substr($tag, 1));
+            return $clean === '' ? '' : $prefix . $clean;
         }
+        return cleanID($tag);
     }
 
     /**
@@ -609,7 +725,7 @@ class helper_plugin_tag extends DokuWiki_Plugin {
                 $name = '';
             }
             // FIXME or delete, is unreliable because just first entry of group array is used, regardless the order of groups..
-            if(is_array($USERINFO) && is_array($USERINFO['grps']) && isset($USERINFO['grps'][0])) {
+            if(is_array($USERINFO) && isset($USERINFO['grps']) && is_array($USERINFO['grps']) && isset($USERINFO['grps'][0])) {
                 $group = cleanID($USERINFO['grps'][0]);
             }
             else {
@@ -642,6 +758,9 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @author    Esther Brunner <wikidesign@gmail.com>
      */
     protected function uniqueKey($key, $result) {
+        if ($key === null) {
+            $key = '';
+        }
 
         // increase numeric keys by one
         if (is_numeric($key)) {
@@ -724,15 +843,26 @@ class helper_plugin_tag extends DokuWiki_Plugin {
      * @return bool
      */
     protected function matchWithPageTags($pageTags, $queryTags) {
-        $result = false;
-        foreach($queryTags as $tag) {
-            if ($tag[0] == "+" and !in_array(substr($tag, 1), $pageTags)) {
-                $result = false;
-            }
-            if ($tag[0] == "-" and in_array(substr($tag, 1), $pageTags)) {
-                $result = false;
-            }
-            if (in_array($tag, $pageTags)) {
+        $filtered = [];
+        foreach ((array)$queryTags as $tag) {
+            $tag = (string)$tag;
+            if ($tag === '' || $tag === '+' || $tag === '-') continue;
+            $filtered[] = $tag;
+        }
+        if ($filtered === []) {
+            return empty($queryTags);
+        }
+        $result = ($filtered[0][0] === '+' || $filtered[0][0] === '-');
+        foreach ($filtered as $tag) {
+            if ($tag[0] === '+') {
+                if (!in_array(substr($tag, 1), $pageTags, true)) {
+                    $result = false;
+                }
+            } elseif ($tag[0] === '-') {
+                if (in_array(substr($tag, 1), $pageTags, true)) {
+                    $result = false;
+                }
+            } elseif (in_array($tag, $pageTags, true)) {
                 $result = true;
             }
         }
