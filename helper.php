@@ -278,9 +278,10 @@ class helper_plugin_tag extends Plugin
             'title' => hsc($title)
         ];
         Event::createAndTrigger('PLUGIN_TAG_LINK', $link);
-        return '<a href="' . $link['href'] . '" class="' . $link['class'] . '" title="' . $link['tooltip'] . '" rel="tag">'
-                . $link['title']
-                . '</a>';
+        return '<a href="' . $link['href'] . '" class="' . $link['class']
+            . '" title="' . $link['tooltip'] . '" rel="tag">'
+            . $link['title']
+            . '</a>';
     }
 
     /**
@@ -663,7 +664,7 @@ class helper_plugin_tag extends Plugin
     /**
      * Splits a string into an array of tags
      *
-     * @param string $tags tag string, if containing spaces use quotes e.g. "tag with spaces", will be replaced by underscores
+     * @param string $tags tag string; use quotes for spaces (e.g. "tag with spaces"), replaced by underscores
      * @param bool $clean replace placeholders and clean id
      * @return string[]
      */
@@ -737,8 +738,13 @@ class helper_plugin_tag extends Plugin
             } else {
                 $name = '';
             }
-            // FIXME or delete, is unreliable because just first entry of group array is used, regardless the order of groups..
-            if (is_array($USERINFO) && isset($USERINFO['grps']) && is_array($USERINFO['grps']) && isset($USERINFO['grps'][0])) {
+            // FIXME or delete, is unreliable because just first entry of group array is used
+            if (
+                is_array($USERINFO)
+                && isset($USERINFO['grps'])
+                && is_array($USERINFO['grps'])
+                && isset($USERINFO['grps'][0])
+            ) {
                 $group = cleanID($USERINFO['grps'][0]);
             } else {
                 $group = '';
@@ -887,6 +893,7 @@ class helper_plugin_tag extends Plugin
     }
 
 
+    // phpcs:disable PSR2.Methods.MethodDeclaration.Underscore
     /**
      * @deprecated 2022-08-31 use parseTagList() instead !
      *

@@ -62,7 +62,8 @@ class syntax_plugin_tag_tag extends SyntaxPlugin
     {
         $tags = trim(substr($match, 6, -2));     // strip markup & whitespace
         $tags = trim($tags, "\xe2\x80\x8b"); // strip word/wordpad breaklines
-        $tags = preg_replace(['/[[:blank:]]+/', '/\s+/'], " ", $tags);    // replace linebreaks and multiple spaces with one space character
+        // replace linebreaks and multiple spaces with one space character
+        $tags = preg_replace(['/[[:blank:]]+/', '/\s+/'], " ", $tags);
         $tags = preg_replace('/[\x00-\x1F\x7F]/u', '', $tags); // strip unprintable ascii code out of utf-8 coded string
 
         if (!$tags) return false;

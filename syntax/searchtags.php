@@ -164,7 +164,9 @@ class syntax_plugin_tag_searchtags extends SyntaxPlugin
         $form->addElement(form_makeOpenTag('p'));
         // namespace select
         if (!$nonsform) {
-            $form->addElement(form_makeMenuField('plugin__tag_search_namespace', $ns_select, $this->getNS(), $lang['namespaces']));
+            $form->addElement(
+                form_makeMenuField('plugin__tag_search_namespace', $ns_select, $this->getNS(), $lang['namespaces'])
+            );
         }
 
         // checkbox for AND
@@ -172,7 +174,9 @@ class syntax_plugin_tag_searchtags extends SyntaxPlugin
         if ($this->useAnd()) {
             $attr['checked'] = 'checked';
         }
-        $form->addElement(form_makeCheckboxField('plugin__tag_search_and', 1, $this->getLang('use_and'), '', '', $attr));
+        $form->addElement(
+            form_makeCheckboxField('plugin__tag_search_and', 1, $this->getLang('use_and'), '', '', $attr)
+        );
         $form->addElement(form_makeCloseTag('p'));
 
         // load the tag list - only tags that actually have pages assigned that the current user can access are listed
@@ -221,7 +225,9 @@ class syntax_plugin_tag_searchtags extends SyntaxPlugin
                 if ($this->isSelected('-' . $tag)) {
                     $attr['checked'] = 'checked';
                 }
-                $form->addElement(form_makeCheckboxField('plugin__tag_search_tags[]', '-' . $tag, '-', '', 'minus', $attr));
+                $form->addElement(
+                    form_makeCheckboxField('plugin__tag_search_tags[]', '-' . $tag, '-', '', 'minus', $attr)
+                );
                 $form->addElement(form_makeCloseTag('td'));
                 $form->addElement(form_makeOpenTag('td'));
                 $form->addElement(hsc($tag) . ' [' . $count . ']');

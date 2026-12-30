@@ -58,8 +58,9 @@ class syntax_plugin_tag_count extends SyntaxPlugin
     public function handle($match, $state, $pos, Handler $handler)
     {
 
-        $match = trim(substr($match, 8, -2));     // get given tags
-        [$tags, $nsstring] = array_pad(explode('&', $match, 2), 2, '');             // split to tags and allowed namespaces
+        $match = trim(substr($match, 8, -2)); // get given tags
+        // split to tags and allowed namespaces
+        [$tags, $nsstring] = array_pad(explode('&', $match, 2), 2, '');
         $allowedNamespaces = explode(' ', $nsstring); // split given namespaces into an array
 
         if ($allowedNamespaces && $allowedNamespaces[0] == '') {
